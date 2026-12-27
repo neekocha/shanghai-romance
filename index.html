@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>上海ロマンス</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #14121d;
+      font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
+      color: #fff;
+    }
+    .game {
+      width: min(92vw, 760px);
+      aspect-ratio: 16 / 9;
+      position: relative;
+      overflow: hidden;
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.55);
+      /* デフォルト：上海のネオン夜空っぽい色味 */
+      background: linear-gradient(180deg, #1b1a3a 0%, #3d2c5e 55%, #7a4b6b 100%);
+      transition: background 0.6s ease;
+    }
+    .game.mood-happy {
+      background: linear-gradient(180deg, #ff9ebb 0%, #ffd6e0 55%, #fff3d6 100%);
+    }
+    .game.mood-normal {
+      background: linear-gradient(180deg, #5e81ac 0%, #a3bece 55%, #e5eff5 100%);
+    }
+    .game.mood-bad {
+      background: linear-gradient(180deg, #1c1d26 0%, #323446 60%, #14151c 100%);
+    }
+    .bg-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .chara {
+      position: absolute;
+      bottom: 130px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-height: 68%;
+      display: none;
+      filter: drop-shadow(0 10px 18px rgba(0,0,0,.28));
+    }
+    .hud {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      background: rgba(20, 16, 32, 0.72);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 14px;
+      backdrop-filter: blur(6px);
+    }
+    .choices {
+      position: absolute;
+      inset: 0;
+      background: rgba(16, 12, 26, 0.5);
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      padding: 24px;
+    }
+    .choice-btn {
+      width: min(90%, 460px);
+      padding: 14px 18px;
+      border: 2px solid #f4a4b8;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.96);
+      color: #251b2e;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform .12s ease, background .12s ease;
+    }
+    .choice-btn:hover {
+      transform: translateY(-2px);
+      background: #fff0f5;
+    }
+    .textbox {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      background: rgba(20, 16, 32, 0.88);
+      border: 1.5px solid rgba(244, 164, 184, 0.65);
+      border-radius: 14px;
+      padding: 14px 18px 18px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .speaker {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f4a4b8;
+      margin-bottom: 6px;
+    }
+    .line {
+      font-size: 17px;
+      line-height: 1.65;
+      min-height: 3.3em;
+    }
+    .hint {
+      text-align: right;
+      font-size: 12px;
+      color: #cbb8d6;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="game" id="game">
+    <img id="bg" class="bg-img" alt="背景" />
+    <img id="chara" class="chara" alt="立ち絵" />
+    <div class="hud">好感度：<span id="affection">0</span></div>
+
+    <div class="choices" id="choices"></div>
+
+    <div class="textbox" id="textbox">
+      <div class="speaker" id="speaker"></div>
+      <div class="line" id="line"></div>
+      <div class="hint">クリックで次へ ▼</div>
+    </div>
+  </div>
+
+  <script>
+    // ★ 分岐ボーダー（ここを変えると難易度調整できます）
+    const HAPPY_MIN = 4;   // 4以上 → ハッピーエンド（結ばれる）
+    const NORMAL_MIN = 2;  // 2〜3 → ノーマルエンド（友達のまま）
+                           // 1以下 → バッドエンド（リキが海外へ引っ越し）
+
+    const SCENES = {
+      start: {
+        mood: "",
+        speaker: "ナレーション",
+        text: "韓国から短期留学で上海にやって来たギュビン（22）。慣れない街のネオンに少し迷いながら、外灘の川沿いを歩いていた夜のこと。",
+        next: "meet"
+      },
+      meet: {
+        speaker: "？？？",
+        text: "「……もしかして、道に迷った？ 観光客って顔に書いてあるよ。」",
+        next: "intro"
+      },
+      intro: {
+        speaker: "リキ",
+        text: "僕はリキ。上海育ちの22歳。君、韓国から来たの？ ……ちょうどよかった、夜の街でも案内してあげようか。",
+        next: "choice1"
+      },
+      choice1: {
+        speaker: "ギュビン",
+        text: "（同じ年とは思えないくらい落ち着いた空気をまとったリキ。どう返そう？）",
+        choices: [
+          { label: "「嬉しい！ぜひお願いしたい」と笑顔で隣に並ぶ", affection: 2, next: "scene2" },
+          { label: "「ありがとう、少しだけ案内してもらおうかな」", affection: 1, next: "scene2" },
+          { label: "「大丈夫、地図アプリで戻れるから」と距離を置く", affection: 0, next: "scene2" }
+        ]
+      },
+      scene2: {
+        speaker: "ナレーション",
+        text: "それからというもの、ギュビンは上海での空き時間のほとんどをリキと過ごすようになった。……けれど、留学の終わりも少しずつ近づいてくる。",
+        next: "choice2"
+      },
+      choice2: {
+        speaker: "リキ",
+        text: "ねえ、ギュビン。……もし俺が明日、どこか遠い国に行くって言ったら、どうする？",
+        choices: [
+          { label: "「嫌だ。どこにいても、リキのそばにいたい」と本音を伝える", affection: 3, next: "judge_ending" },
+          { label: "「そっか、寂しいけど友達としてずっと応援するよ」", affection: 1, next: "judge_ending" },
+          { label: "「お互い忙しいし、仕方ないよね」と目を逸らす", affection: -1, next: "judge_ending" }
+        ]
+      },
+
+      // --- 3つのエンディング ---
+      happy_end: {
+        mood: "mood-happy",
+        speaker: "【HAPPY END】海を越えても",
+        text: "リキは少し驚いたように目を見開き、やがて優しく笑った。「……その言葉が聞きたかったんだ。離れる気なんてないよ。ずっと一緒にいよう、ギュビン。」",
+        next: "restart"
+      },
+      normal_end: {
+        mood: "mood-normal",
+        speaker: "【NORMAL END】一番近い友達",
+        text: "「……そっか。ギュビンらしいな。」リキはいつも通りに笑い、二人の関係は壊れることもなく、これからも上海と韓国を繋ぐ大切な友達のままでい続けた。",
+        next: "restart"
+      },
+      bad_end: {
+        mood: "mood-bad",
+        speaker: "【BAD END】遠ざかる背中",
+        text: "その数週間後、リキは急に決まった海外への引っ越しを告げることなく、上海を旅立った。手元に残ったのは、もう繋がらない連絡先だけだった。",
+        next: "restart"
+      },
+      restart: {
+        mood: "",
+        speaker: "SYSTEM",
+        text: "エンディング到達！クリックすると最初からやり直せます。",
+        next: "start"
+      }
+    };
+
+    let currentId = "start";
+    let affection = 0;
+
+    const gameEl = document.getElementById("game");
+    const bgEl = document.getElementById("bg");
+    const charaEl = document.getElementById("chara");
+    const speakerEl = document.getElementById("speaker");
+    const lineEl = document.getElementById("line");
+    const choicesEl = document.getElementById("choices");
+    const affectionEl = document.getElementById("affection");
+    const textboxEl = document.getElementById("textbox");
+
+    function getEndingId() {
+      if (affection >= HAPPY_MIN) return "happy_end";
+      if (affection >= NORMAL_MIN) return "normal_end";
+      return "bad_end";
+    }
+
+    function renderScene(id) {
+      if (id === "judge_ending") {
+        id = getEndingId();
+      }
+      currentId = id;
+      const scene = SCENES[id];
+      if (!scene) return;
+
+      gameEl.classList.remove("mood-happy", "mood-normal", "mood-bad");
+      if (scene.mood) gameEl.classList.add(scene.mood);
+
+      if (scene.bg) {
+        bgEl.src = scene.bg;
+        bgEl.style.display = "block";
+      } else {
+        bgEl.style.display = "none";
+      }
+
+      if (scene.chara) {
+        charaEl.src = scene.chara;
+        charaEl.style.display = "block";
+      } else {
+        charaEl.style.display = "none";
+      }
+
+      speakerEl.textContent = scene.speaker || "";
+      lineEl.textContent = scene.text || "";
+      affectionEl.textContent = affection;
+
+      if (scene.choices && scene.choices.length > 0) {
+        choicesEl.innerHTML = "";
+        scene.choices.forEach((c) => {
+          const btn = document.createElement("button");
+          btn.className = "choice-btn";
+          btn.textContent = c.label;
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            affection += c.affection || 0;
+            choicesEl.style.display = "none";
+            renderScene(c.next);
+          };
+          choicesEl.appendChild(btn);
+        });
+        choicesEl.style.display = "flex";
+      } else {
+        choicesEl.style.display = "none";
+      }
+    }
+
+    textboxEl.addEventListener("click", () => {
+      const scene = SCENES[currentId];
+      if (scene && scene.choices && scene.choices.length > 0) return;
+      if (currentId === "restart") affection = 0;
+      if (scene && scene.next) renderScene(scene.next);
+    });
+
+    renderScene("start");
+  </script>
+</body>
+</html>
