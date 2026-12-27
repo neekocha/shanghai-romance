@@ -11,18 +11,18 @@
       min-height: 100vh;
       display: grid;
       place-items: center;
+      padding: 12px;
       background: #14121d;
       font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
       color: #fff;
     }
     .game {
-      width: min(92vw, 760px);
-      aspect-ratio: 16 / 9;
+      width: min(96vw, 760px);
+      min-height: 540px;
       position: relative;
       overflow: hidden;
       border-radius: 16px;
       box-shadow: 0 20px 50px rgba(0,0,0,.55);
-      /* デフォルト：上海のネオン夜空っぽい色味 */
       background: linear-gradient(180deg, #1b1a3a 0%, #3d2c5e 55%, #7a4b6b 100%);
       transition: background 0.6s ease;
     }
@@ -45,59 +45,80 @@
     }
     .chara {
       position: absolute;
-      bottom: 130px;
+      bottom: 145px;
       left: 50%;
       transform: translateX(-50%);
-      max-height: 68%;
+      max-height: 60%;
       display: none;
       filter: drop-shadow(0 10px 18px rgba(0,0,0,.28));
     }
     .hud {
       position: absolute;
       top: 14px;
-      right: 16px;
-      background: rgba(20, 16, 32, 0.72);
+      right: 14px;
+      z-index: 30;
+      background: rgba(20, 16, 32, 0.78);
       padding: 6px 14px;
       border-radius: 999px;
-      font-size: 14px;
+      font-size: 13px;
+      backdrop-filter: blur(6px);
+    }
+    .step-badge {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 30;
+      background: rgba(20, 16, 32, 0.65);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: #f4a4b8;
       backdrop-filter: blur(6px);
     }
     .choices {
       position: absolute;
-      inset: 0;
-      background: rgba(16, 12, 26, 0.5);
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 160px;
+      z-index: 20;
       display: none;
       flex-direction: column;
       justify-content: center;
       align-items: center;
-      gap: 12px;
-      padding: 24px;
+      gap: 10px;
+      padding: 58px 16px 12px;
     }
     .choice-btn {
-      width: min(90%, 460px);
-      padding: 14px 18px;
+      width: 100%;
+      max-width: 480px;
+      padding: 13px 16px;
       border: 2px solid #f4a4b8;
       border-radius: 12px;
       background: rgba(255, 255, 255, 0.96);
       color: #251b2e;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
+      line-height: 1.4;
       cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0,0,0,.25);
       transition: transform .12s ease, background .12s ease;
     }
+    .choice-btn:active,
     .choice-btn:hover {
       transform: translateY(-2px);
       background: #fff0f5;
     }
     .textbox {
       position: absolute;
-      left: 16px;
-      right: 16px;
-      bottom: 16px;
-      background: rgba(20, 16, 32, 0.88);
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      z-index: 10;
+      background: rgba(20, 16, 32, 0.92);
       border: 1.5px solid rgba(244, 164, 184, 0.65);
       border-radius: 14px;
-      padding: 14px 18px 18px;
+      padding: 14px 16px;
       cursor: pointer;
       user-select: none;
     }
@@ -108,15 +129,15 @@
       margin-bottom: 6px;
     }
     .line {
-      font-size: 17px;
-      line-height: 1.65;
-      min-height: 3.3em;
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 3.4em;
     }
     .hint {
       text-align: right;
-      font-size: 12px;
+      font-size: 11px;
       color: #cbb8d6;
-      margin-top: 4px;
+      margin-top: 6px;
     }
   </style>
 </head>
@@ -124,6 +145,7 @@
   <div class="game" id="game">
     <img id="bg" class="bg-img" alt="背景" />
     <img id="chara" class="chara" alt="立ち絵" />
+    <div class="step-badge" id="step-badge">Prologue</div>
     <div class="hud">好感度：<span id="affection">0</span></div>
 
     <div class="choices" id="choices"></div>
@@ -131,80 +153,207 @@
     <div class="textbox" id="textbox">
       <div class="speaker" id="speaker"></div>
       <div class="line" id="line"></div>
-      <div class="hint">クリックで次へ ▼</div>
+      <div class="hint">タップ / クリックで次へ ▼</div>
     </div>
   </div>
 
   <script>
-    // ★ 分岐ボーダー（ここを変えると難易度調整できます）
-    const HAPPY_MIN = 4;   // 4以上 → ハッピーエンド（結ばれる）
-    const NORMAL_MIN = 2;  // 2〜3 → ノーマルエンド（友達のまま）
-                           // 1以下 → バッドエンド（リキが海外へ引っ越し）
+    // ★ エンディング分岐ボーダー（最大19点くらいまで上がります）
+    const HAPPY_MIN = 13;  // 13以上 → ハッピーエンド（結ばれる）
+    const NORMAL_MIN = 6;  // 6〜12 → ノーマルエンド（友達のまま）
+                           // 5以下 → バッドエンド（「勝手にしろよ」で離れ離れ）
 
     const SCENES = {
+      // --- 導入 ---
       start: {
+        badge: "Prologue",
         mood: "",
         speaker: "ナレーション",
-        text: "韓国から短期留学で上海にやって来たギュビン（22）。慣れない街のネオンに少し迷いながら、外灘の川沿いを歩いていた夜のこと。",
+        text: "韓国から短期留学で上海にやって来たギュビン（22）。ネオンが水面に揺れる外灘の夜道で、少し迷っていた。",
         next: "meet"
       },
       meet: {
         speaker: "？？？",
-        text: "「……もしかして、道に迷った？ 観光客って顔に書いてあるよ。」",
+        text: "「……おい。さっきから同じ場所グルグル回ってるだろ。道、迷ったのかよ。」",
         next: "intro"
       },
       intro: {
         speaker: "リキ",
-        text: "僕はリキ。上海育ちの22歳。君、韓国から来たの？ ……ちょうどよかった、夜の街でも案内してあげようか。",
-        next: "choice1"
+        text: "僕はリキ。上海育ちの22歳。……べ、別に親切で声かけたわけじゃないからな。ただ邪魔だっただけだ。",
+        next: "q1"
       },
-      choice1: {
+
+      // --- 選択肢1：出会い ---
+      q1: {
+        badge: "Choice 1 / 10",
         speaker: "ギュビン",
-        text: "（同じ年とは思えないくらい落ち着いた空気をまとったリキ。どう返そう？）",
+        text: "（ちょっと気難しそうだけど、顔立ちが綺麗で放っておけない雰囲気だ……）",
         choices: [
-          { label: "「嬉しい！ぜひお願いしたい」と笑顔で隣に並ぶ", affection: 2, next: "scene2" },
-          { label: "「ありがとう、少しだけ案内してもらおうかな」", affection: 1, next: "scene2" },
-          { label: "「大丈夫、地図アプリで戻れるから」と距離を置く", affection: 0, next: "scene2" }
+          { label: "「助かる！実は迷ってて…」と素直に笑いかける", affection: 2, next: "q1_good" },
+          { label: "「あ、ごめん。今すぐ地図見てどくね」", affection: 1, next: "q1_ok" },
+          { label: "「うわ、初対面で急にツンケンしてる人だ」", affection: -1, next: "q1_bad" }
         ]
       },
-      scene2: {
-        speaker: "ナレーション",
-        text: "それからというもの、ギュビンは上海での空き時間のほとんどをリキと過ごすようになった。……けれど、留学の終わりも少しずつ近づいてくる。",
-        next: "choice2"
-      },
-      choice2: {
+      q1_good: { speaker: "リキ", text: "「……っ、別にそんなに嬉しそうにするな。ほら、着いてこい。」", next: "q2" },
+      q1_ok: { speaker: "リキ", text: "「……ちっ、変に真面目だな。いいよ、駅までなら案内してやる。」", next: "q2" },
+      q1_bad: { speaker: "リキ", text: "「は？ もう知らない、勝手に迷ってろ。」（少し歩幅を早める）", next: "q2" },
+
+      // --- 選択肢2：連絡先交換 ---
+      q2: {
+        badge: "Choice 2 / 10",
         speaker: "リキ",
-        text: "ねえ、ギュビン。……もし俺が明日、どこか遠い国に行くって言ったら、どうする？",
+        text: "駅まで送ったぞ。……ほら、もう帰れよ。（そう言いながら、どこかスマホをチラチラ見ている）",
         choices: [
-          { label: "「嫌だ。どこにいても、リキのそばにいたい」と本音を伝える", affection: 3, next: "judge_ending" },
-          { label: "「そっか、寂しいけど友達としてずっと応援するよ」", affection: 1, next: "judge_ending" },
-          { label: "「お互い忙しいし、仕方ないよね」と目を逸らす", affection: -1, next: "judge_ending" }
+          { label: "「お礼に今度ご飯おごらせて。連絡先、交換しよう」", affection: 2, next: "q2_good" },
+          { label: "「今日はありがとう！また街で会えるといいな」", affection: 1, next: "q2_ok" },
+          { label: "「よし、お礼にハグしよ！」と急に距離を詰める", affection: -1, next: "q2_bad" }
+        ]
+      },
+      q2_good: { speaker: "リキ", text: "「……仕方ないな。タダ飯なら行ってやってもいいけど。」（耳が少し赤い）", next: "q3" },
+      q2_ok: { speaker: "リキ", text: "「……ふーん。気が向いたらな。」", next: "q3" },
+      q2_bad: { speaker: "リキ", text: "「うわっ、近っ！ 触るな！」（慌てて3歩くらい後ろに逃げた）", next: "q3" },
+
+      // --- 選択肢3：食べ物イベント①（初めての夜ご飯） ---
+      q3: {
+        badge: "Choice 3 / 10",
+        speaker: "ナレーション",
+        text: "数日後、リキと初めての夜ご飯。実はリキは大の食いしん坊で、食べ物には人一倍こだわりがあるらしい。",
+        choices: [
+          { label: "「リキの一番おすすめの店、連れて行って」", affection: 2, next: "q3_good" },
+          { label: "「とりあえず近くの適当なチェーン店でいい？」", affection: -2, next: "q3_bad" },
+          { label: "「お腹そんなに空いてないから、軽くでいいかな」", affection: -1, next: "q3_low" }
+        ]
+      },
+      q3_good: { speaker: "リキ", text: "「……ふん、よくわかってるじゃん。絶品の小籠包があるんだ、後悔させないぞ。」", next: "q4" },
+      q3_bad: { speaker: "リキ", text: "「は！？ せっかくの夜ご飯に『適当』とか言うな！ 飯の時間をなんだと思ってるんだ！」", next: "q4" },
+      q3_low: { speaker: "リキ", text: "「えっ……俺、めちゃくちゃ食べる気満々だったのに。つまんないな。」", next: "q4" },
+
+      // --- 選択肢4：食べ物イベント②（カフェ・スイーツ） ---
+      q4: {
+        badge: "Choice 4 / 10",
+        speaker: "リキ",
+        text: "食後のカフェ。メニューを見ながら、リキの目がキラキラしている。「……どれ頼む？」",
+        choices: [
+          { label: "「期間限定のマンゴースイーツ、2つ頼んでシェアしよ」", affection: 2, next: "q4_good" },
+          { label: "「好きなの何でも頼んでいいよ。俺も気になるし」", affection: 1, next: "q4_ok" },
+          { label: "「俺はブラックコーヒーだけ。甘いのは太るし」", affection: -2, next: "q4_bad" }
+        ]
+      },
+      q4_good: { speaker: "リキ", text: "「……っ、別にシェアとか照れるけど……まあ、半分こなら許してやる。」", next: "q5" },
+      q4_ok: { speaker: "リキ", text: "「じゃあ遠慮なくこれも、あとこれも……あ、見るなよ！」", next: "q5" },
+      q4_bad: { speaker: "リキ", text: "「……ちっ、俺が食べるの気まずいだろ。もう帰る。」（露骨に不機嫌）", next: "q5" },
+
+      // --- 選択肢5：近すぎると逃げるツンデレ ---
+      q5: {
+        badge: "Choice 5 / 10",
+        speaker: "ナレーション",
+        text: "夜風が心地よい川沿いを歩く二人。ギュビンが少し近づくと、リキはすぐサッと半歩だけ離れる。",
+        choices: [
+          { label: "追いかけず、リキのペースに合わせて同じ速さで歩く", affection: 2, next: "q5_good" },
+          { label: "「俺と歩くの、嫌だった？」と少し寂しそうに聞く", affection: 1, next: "q5_ok" },
+          { label: "わざと肩をぶつけて「逃げるなよ〜」とからかう", affection: -1, next: "q5_bad" }
+        ]
+      },
+      q5_good: { speaker: "リキ", text: "「……お前、そういうところ変に優しいよな。」（さっきより少しだけ近くを歩いた）", next: "q6" },
+      q5_ok: { speaker: "リキ", text: "「べ、別に嫌なわけじゃない！ ただ……距離が近いと落ち着かないだけだ。」", next: "q6" },
+      q5_bad: { speaker: "リキ", text: "「やめろって言ってんだろ！」（顔を真っ赤にして早足で離れていく）", next: "q6" },
+
+      // --- 選択肢6：富豪の坊っちゃんと知る夜 ---
+      q6: {
+        badge: "Choice 6 / 10",
+        speaker: "ナレーション",
+        text: "ある日、リキの家の車に鉢合わせてしまう。高層マンションの最上階に住む、正真正銘の富豪の坊っちゃんだった。",
+        choices: [
+          { label: "「すごいな！でも俺にとってはいつものリキだよ」", affection: 2, next: "q6_good" },
+          { label: "「だから食に詳しいのか、納得！」と笑う", affection: 1, next: "q6_ok" },
+          { label: "「金持ちの気まぐれで俺と遊んでたの？」", affection: -2, next: "q6_bad" }
+        ]
+      },
+      q6_good: { speaker: "リキ", text: "「……っ、そういうことサラッと言うなよ。……少しだけ、安心した。」", next: "q7" },
+      q6_ok: { speaker: "リキ", text: "「ふふん、いいもの食べさせられて育ったからな。……でも、お前と食う屋台も悪くない。」", next: "q7" },
+      q6_bad: { speaker: "リキ", text: "「……そう見えるなら、もう勝手に思ってろよ。」（瞳が冷たくなる）", next: "q7" },
+
+      // --- 選択肢7：食べ物イベント③（夜食の屋台） ---
+      q7: {
+        badge: "Choice 7 / 10",
+        speaker: "リキ",
+        text: "テスト終わりの夜。お腹を鳴らしたリキが「……お前、今すぐ焼き小籠包と葱油麺どっち食いたい？」と聞いてくる。",
+        choices: [
+          { label: "「両方買って、温かいうちに食べ比べしよ！」", affection: 2, next: "q7_good" },
+          { label: "「焼き小籠包かな。リキの食べ方、好きだし」", affection: 1, next: "q7_ok" },
+          { label: "「今日はもうコンビニのおにぎりでいいじゃん」", affection: -2, next: "q7_bad" }
+        ]
+      },
+      q7_good: { speaker: "リキ", text: "「……天才かよお前。やっぱりお前といると飯がうまいな。」（満面の笑み）", next: "q8" },
+      q7_ok: { speaker: "リキ", text: "「なっ、食べ方とか見るな！ ……ほら、熱いうちに食え。」", next: "q8" },
+      q7_bad: { speaker: "リキ", text: "「はぁ……もういい。俺の機嫌直す気ないだろ。」", next: "q8" },
+
+      // --- 選択肢8：小さな喧嘩・すれ違い ---
+      q8: {
+        badge: "Choice 8 / 10",
+        speaker: "ナレーション",
+        text: "留学の終わりが近づいたある日。リキがやけに冷たく、すぐ「もう帰れ」と突き放してくる。",
+        choices: [
+          { label: "「何か抱えてるなら、話してくれなくてもいいから隣にいるよ」", affection: 2, next: "q8_good" },
+          { label: "「俺、何か怒らせることしちゃった？」と聞き直す", affection: 1, next: "q8_ok" },
+          { label: "「いい加減にしてよ。俺だって傷つくんだから」と突き放す", affection: -3, next: "q8_bad" }
+        ]
+      },
+      q8_good: { speaker: "リキ", text: "「……ずるいな、お前。そういう風に言われたら……逃げられないじゃん。」", next: "q9" },
+      q8_ok: { speaker: "リキ", text: "「……お前のせいじゃない。俺が、勝手にイライラしてるだけだ。」", next: "q9" },
+      q8_bad: { speaker: "リキ", text: "「……そうだな。俺みたいな面倒な奴といても意味ないよな。」（完全に背を向ける）", next: "q9" },
+
+      // --- 選択肢9：引っ越しの告白 ---
+      q9: {
+        badge: "Choice 9 / 10",
+        speaker: "リキ",
+        text: "……実はな、親の仕事の都合で、俺も来月、海外に引っ越すことになった。逆らえなかったんだ。",
+        choices: [
+          { label: "「教えてくれてありがとう。正直、すごく寂しいよ」", affection: 2, next: "q10" },
+          { label: "「急すぎるよ…！ でも、仕方ないのか…」", affection: 1, next: "q10" },
+          { label: "「……今さら言うなよ。ずっと隠してたんだろ」", affection: -2, next: "q10" }
+        ]
+      },
+
+      // --- 選択肢10：運命の最後の選択 ---
+      q10: {
+        badge: "Choice 10 / 10",
+        speaker: "リキ",
+        text: "……お前が韓国に帰る日も近いし、俺も遠くに行く。もう、これで終わりに……するべきなのかな。",
+        choices: [
+          { label: "「終わらせない。どこの国にいても、リキのことが好きだ」", affection: 3, next: "judge_ending" },
+          { label: "「離れても、俺たちは変わらず一番の友達でいよう」", affection: 1, next: "judge_ending" },
+          { label: "「……勝手にしろよ」と背を向ける", affection: -4, next: "judge_ending" }
         ]
       },
 
       // --- 3つのエンディング ---
       happy_end: {
+        badge: "HAPPY END",
         mood: "mood-happy",
-        speaker: "【HAPPY END】海を越えても",
-        text: "リキは少し驚いたように目を見開き、やがて優しく笑った。「……その言葉が聞きたかったんだ。離れる気なんてないよ。ずっと一緒にいよう、ギュビン。」",
+        speaker: "【HAPPY END】海を越えても、隣に",
+        text: "リキは目を大きく見開き、初めてギュビンから逃げずに手をぎゅっと握り返した。「……っ、バカ。俺だって、離れる気なんてなかったよ。……好きだ、ギュビン。俺と一緒にいよう。」",
         next: "restart"
       },
       normal_end: {
+        badge: "NORMAL END",
         mood: "mood-normal",
-        speaker: "【NORMAL END】一番近い友達",
-        text: "「……そっか。ギュビンらしいな。」リキはいつも通りに笑い、二人の関係は壊れることもなく、これからも上海と韓国を繋ぐ大切な友達のままでい続けた。",
+        speaker: "【NORMAL END】また、美味しいご飯を",
+        text: "「……そっか。お前らしいな。」リキはいつも通りに笑って手を振った。恋人になることはなかったけれど、二人はこれからも海を越えて美味しい店を教え合う、大切な友達のままでい続けた。",
         next: "restart"
       },
       bad_end: {
+        badge: "BAD END",
         mood: "mood-bad",
-        speaker: "【BAD END】遠ざかる背中",
-        text: "その数週間後、リキは急に決まった海外への引っ越しを告げることなく、上海を旅立った。手元に残ったのは、もう繋がらない連絡先だけだった。",
+        speaker: "【BAD END】勝手にしろよ",
+        text: "「……勝手にしろよ。」冷たく吐き捨てたギュビンの言葉に、リキは一瞬だけ傷ついた顔を見せて、そのまま静かに背を向けた。数週間後、リキは何も言わずに海外へ旅立ち、二人は二度と会うことはなかった。",
         next: "restart"
       },
       restart: {
+        badge: "THE END",
         mood: "",
         speaker: "SYSTEM",
-        text: "エンディング到達！クリックすると最初からやり直せます。",
+        text: "エンディング到達！タップすると最初からやり直して、別のエンディングも探せます。",
         next: "start"
       }
     };
@@ -215,6 +364,7 @@
     const gameEl = document.getElementById("game");
     const bgEl = document.getElementById("bg");
     const charaEl = document.getElementById("chara");
+    const stepBadgeEl = document.getElementById("step-badge");
     const speakerEl = document.getElementById("speaker");
     const lineEl = document.getElementById("line");
     const choicesEl = document.getElementById("choices");
@@ -234,6 +384,10 @@
       currentId = id;
       const scene = SCENES[id];
       if (!scene) return;
+
+      if (scene.badge) {
+        stepBadgeEl.textContent = scene.badge;
+      }
 
       gameEl.classList.remove("mood-happy", "mood-normal", "mood-bad");
       if (scene.mood) gameEl.classList.add(scene.mood);
